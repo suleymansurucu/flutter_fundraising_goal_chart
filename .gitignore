@@ -47,7 +47,11 @@ app.*.map.json
 macos/Runner/GoogleService-Info.plist
 ios/Runner/GoogleService-Info.plist
 android/app/google-services.json
-firebase.json
 lib/firebase_options.dart
 .metadata
 
+
+# Local tooling
+node_modules/
+*-debug.log
+__pycache__/
