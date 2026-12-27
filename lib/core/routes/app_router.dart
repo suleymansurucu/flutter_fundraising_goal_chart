@@ -1,150 +1,100 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_fundraising_goal_chart/core/routes/route_names.dart';
-import 'package:flutter_fundraising_goal_chart/views/auth/change_password.dart';
-import 'package:flutter_fundraising_goal_chart/views/auth/sign_up.dart';
-import 'package:flutter_fundraising_goal_chart/views/auth/sing_in.dart';
-import 'package:flutter_fundraising_goal_chart/views/auth/user_profile.dart';
-import 'package:flutter_fundraising_goal_chart/views/donation/donation_entry_page.dart';
-import 'package:flutter_fundraising_goal_chart/views/donation/donation_list_page.dart';
-import 'package:flutter_fundraising_goal_chart/views/fundraising/all_fundraising_show_list.dart';
-import 'package:flutter_fundraising_goal_chart/views/fundraising/display_fundraising_chart.dart';
-import 'package:flutter_fundraising_goal_chart/views/fundraising/fundraising_setup_page.dart';
-import 'package:flutter_fundraising_goal_chart/views/fundraising/update_fundraising_page.dart';
-import 'package:flutter_fundraising_goal_chart/views/home/about_us.dart';
-import 'package:flutter_fundraising_goal_chart/views/home/contact_us.dart';
-import 'package:flutter_fundraising_goal_chart/views/home/home_page.dart';
-import 'package:flutter_fundraising_goal_chart/views/landing_page.dart';
+import 'package:flutter_fundraising_goal_chart/controllers/auth_controller.dart';
+import 'package:flutter_fundraising_goal_chart/views/auth_pages.dart';
+import 'package:flutter_fundraising_goal_chart/views/campaign_editor_page.dart';
+import 'package:flutter_fundraising_goal_chart/views/campaign_page.dart';
+import 'package:flutter_fundraising_goal_chart/views/dashboard_page.dart';
+import 'package:flutter_fundraising_goal_chart/views/live_chart_page.dart';
+import 'package:flutter_fundraising_goal_chart/views/profile_page.dart';
+import 'package:flutter_fundraising_goal_chart/widgets/app_shell.dart';
 import 'package:go_router/go_router.dart';
 
-final GoRouter appRouter = GoRouter(
-  redirect: (context, state) {
-    final user = FirebaseAuth.instance.currentUser;
-    final isAuthenticated = user != null;
-    final isOnAuthPage = state.matchedLocation == RouteNames.signUp ||
-        state.matchedLocation == RouteNames.singIn;
+abstract final class Routes {
+  static const signIn = '/sign-in';
+  static const signUp = '/sign-up';
+  static const forgotPassword = '/forgot-password';
+  static const dashboard = '/dashboard';
+  static const newCampaign = '/campaigns/new';
+  static const profile = '/profile';
+  static String campaign(String id) => '/campaigns/$id';
+  static String editCampaign(String id) => '/campaigns/$id/edit';
+  static String liveCampaign(String id) => '/campaigns/$id/live';
+  static String publicChart(String id) => '/c/$id';
 
-    // Redirect unauthenticated users to Sign In page if they try to access protected pages
-    if (!isAuthenticated &&
-        (state.matchedLocation == RouteNames.fundraisingSetup ||
-            state.matchedLocation == RouteNames.userProfile)) {
-      return '${RouteNames.singIn}?redirect=${state.uri}';
-    }
+  /// Sign-in links remember where the visitor was heading.
+  static String withFrom(String path, String? from) =>
+      from == null ? path : '$path?from=${Uri.encodeQueryComponent(from)}';
+}
 
-    // If user is authenticated and is on the landing page, redirect to Fundraising Setup
-    if (isAuthenticated && state.matchedLocation == RouteNames.landingPage) {
-      return RouteNames.fundraisingSetup;
-    }
+/// Only paths inside this app are accepted as a return address.
+String? safeReturnPath(String? from) =>
+    from != null && RegExp(r'^/[A-Za-z0-9]').hasMatch(from) ? from : null;
 
-    return null; // No redirection needed, proceed as usual
-  },
+/// Decides whether a visitor has to be sent elsewhere.
+String? redirectFor({required bool signedIn, required Uri uri}) {
+  final path = uri.path;
+  final from = safeReturnPath(uri.queryParameters['from']);
+  if (path == '/') return Routes.dashboard;
+  const authPages = {Routes.signIn, Routes.signUp, Routes.forgotPassword};
+  if (authPages.contains(path)) {
+    return signedIn ? from ?? Routes.dashboard : null;
+  }
+  final isPrivate =
+      path == Routes.dashboard ||
+      path == Routes.profile ||
+      path.startsWith('/campaigns');
+  return isPrivate && !signedIn ? Routes.withFrom(Routes.signIn, path) : null;
+}
+
+GoRouter buildRouter(AuthController auth) => GoRouter(
+  refreshListenable: auth,
+  redirect: (context, state) =>
+      redirectFor(signedIn: auth.isSignedIn, uri: state.uri),
+  errorBuilder: (context, state) => const MessagePage(
+    icon: Icons.explore_off_outlined,
+    title: 'Page not found',
+    message: 'The address may be mistyped, or the page has moved.',
+  ),
   routes: [
+    GoRoute(path: '/', redirect: (_, __) => Routes.dashboard),
     GoRoute(
-      path: RouteNames.landingPage,
-      name: RouteNames.landingPage,
-      builder: (context, state) => const LandingPage(),
+      path: Routes.signIn,
+      builder: (_, state) =>
+          SignInPage(from: state.uri.queryParameters['from']),
     ),
     GoRoute(
-      path: RouteNames.signUp,
-      name: RouteNames.signUp,
-      builder: (context, state) => const SignUpPage(),
+      path: Routes.signUp,
+      builder: (_, state) =>
+          SignUpPage(from: state.uri.queryParameters['from']),
     ),
     GoRoute(
-      path: RouteNames.singIn,
-      name: RouteNames.singIn,
-      builder: (context, state) => const SingInPage(),
+      path: Routes.forgotPassword,
+      builder: (_, __) => const ForgotPasswordPage(),
     ),
-
-    // ** Protected Route: Only Accessible When Signed In **
+    GoRoute(path: Routes.dashboard, builder: (_, __) => const DashboardPage()),
+    GoRoute(path: Routes.profile, builder: (_, __) => const ProfilePage()),
     GoRoute(
-      path: RouteNames.fundraisingSetup,
-      name: RouteNames.fundraisingSetup,
-      builder: (context, state) => FirebaseAuth.instance.currentUser != null
-          ? const FundraisingSetupPage()
-          : const SingInPage(), // Redirect to Sign In if not authenticated
-    ),
-
-    GoRoute(
-      path: RouteNames.userProfile,
-      name: RouteNames.userProfile,
-      builder: (context, state) => FirebaseAuth.instance.currentUser != null
-          ? const UserProfile()
-          : const SingInPage(), // Redirect to Sign In if not authenticated
+      path: Routes.newCampaign,
+      builder: (_, __) => const CampaignEditorPage(),
     ),
     GoRoute(
-      path: RouteNames.entryDonation,
-      name: RouteNames.entryDonation,
-      builder: (context, state) => FirebaseAuth.instance.currentUser != null
-          ? const DonationEntryPage()
-          : const SingInPage(),
+      path: '/campaigns/:id',
+      builder: (_, state) =>
+          CampaignPage(key: state.pageKey, id: state.pathParameters['id']!),
     ),
     GoRoute(
-      path: RouteNames.allFundraisingShowList,
-      name: RouteNames.allFundraisingShowList,
-      builder: (context, state) => FirebaseAuth.instance.currentUser != null
-          ? const AllFundraisingShowList()
-          : const SingInPage(),
+      path: '/campaigns/:id/edit',
+      builder: (_, state) => CampaignEditorPage(id: state.pathParameters['id']),
     ),
     GoRoute(
-      path: '/display-chart/:fundraisingID/:userID',
-      builder: (context, state) {
-        final String fundraisingID = state.pathParameters['fundraisingID']!;
-        final String userID = state.pathParameters['userID']!;
-        if (FirebaseAuth.instance.currentUser != null) {
-          return DisplayFundraisingChart(
-            fundraisingID: fundraisingID,
-            userID: userID,
-          );
-        } else {
-          return const SingInPage();
-        }
-      },
+      path: '/campaigns/:id/live',
+      builder: (_, state) =>
+          OwnerLiveChartPage(id: state.pathParameters['id']!),
     ),
     GoRoute(
-      path: RouteNames.donationList,
-      name: RouteNames.donationList,
-      builder: (context, state) => FirebaseAuth.instance.currentUser != null
-          ? const DonationListPage()
-          : const SingInPage(),
-    ),
-    GoRoute(
-      path: '/update-display-chart/:fundraisingID/:userID',
-      builder: (context, state) {
-        final String fundraisingID = state.pathParameters['fundraisingID']!;
-        final String userID = state.pathParameters['userID']!;
-        if (FirebaseAuth.instance.currentUser != null) {
-          return UpdateFundraisingPage(
-            fundraisingID: fundraisingID,
-            userID: userID,
-          );
-        } else {
-          return const SingInPage();
-        }
-      },
-    ),
-    GoRoute(
-      path: RouteNames.changePassword,
-      name: RouteNames.changePassword,
-      builder: (context, state) => FirebaseAuth.instance.currentUser != null
-          ? const ChangePassword()
-          : SingInPage(),
-    ),
-
-    GoRoute(
-      path: RouteNames.home,
-      name: RouteNames.home,
-      builder: (context, state) => HomePage(),
-    ),
-
-    GoRoute(
-      path: RouteNames.aboutUs,
-      name: RouteNames.aboutUs,
-      builder: (context, state) => AboutUs(),
-    ),
-    GoRoute(
-      path: RouteNames.contactUs,
-      name: RouteNames.contactUs,
-      builder: (context, state) => ContactUs(),
+      path: '/c/:id',
+      builder: (_, state) =>
+          PublicLiveChartPage(id: state.pathParameters['id']!),
     ),
   ],
 );

@@ -1,0 +1,66 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function shortText(value, limit) {
+      return value is string && value.size() <= limit;
+    }
+
+    // Profiles, campaigns and donor records are private to their owner.
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.userID == uid
+        && shortText(request.resource.data.get('fullName', ''), 200);
+
+      match /fundraiser/{campaignId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.userID == uid
+          && request.resource.data.fundraisingID == campaignId
+          && shortText(request.resource.data.uniqueName, 200)
+          && shortText(request.resource.data.get('fundraisingSlogan', ''), 500)
+          && request.resource.data.communities is list
+          && request.resource.data.communities.size() <= 50;
+
+        match /donations/{donationId} {
+          allow read, delete: if isOwner(uid);
+          allow create, update: if isOwner(uid)
+            && request.resource.data.userID == uid
+            && request.resource.data.fundraisingID == campaignId
+            && shortText(request.resource.data.donorName, 200)
+            && shortText(request.resource.data.communityName, 200)
+            && request.resource.data.donationAmount is number
+            && request.resource.data.donationAmount >= 0
+            && request.resource.data.donationAmount <= 1000000000
+            && request.resource.data.timestamp is timestamp;
+        }
+      }
+    }
+
+    // The chart behind a share link. It exists only while the organizer has
+    // sharing switched on, and holds masked names when names are hidden.
+    // Anyone with the link can open one chart; nobody can list them.
+    match /publicCharts/{campaignId} {
+      function validChart() {
+        return request.resource.data.ownerID == request.auth.uid
+          && shortText(request.resource.data.title, 200)
+          && shortText(request.resource.data.slogan, 500)
+          && request.resource.data.communities.size() <= 50
+          && request.resource.data.recent.size() <= 30;
+      }
+      allow get: if true;
+      allow create: if request.auth != null
+        && validChart()
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/fundraiser/$(campaignId));
+      allow update: if request.auth != null
+        && resource.data.ownerID == request.auth.uid
+        && validChart();
+      allow delete: if request.auth != null
+        && resource.data.ownerID == request.auth.uid;
+    }
+  }
+}
