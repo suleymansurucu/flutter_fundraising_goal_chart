@@ -62,6 +62,34 @@ A specification for adding human and machine readable meaning to commit messages
 
 # Releases
 
+## [2.0.0] - 2026-12-27
+
+### Security
+- Firestore rules now restrict profiles, campaigns and donations to their owner. Before, profiles were readable by anyone and any signed-in user could change other users' data.
+- Shared charts read a separate document in which hidden donor names are masked.
+- Added a Content Security Policy and other security headers.
+
+### Added
+- Share link for viewers without an account, off by default.
+- Thermometer chart, full-screen presentation, more currencies, CSV export, donor search.
+- Account deletion, and privacy and terms pages.
+- Public pages as plain HTML, with a guide, FAQ, sitemap, structured data and llms.txt.
+- Tests for the app and for the security rules.
+
+### Changed
+- Donations are entered, corrected and shared on one campaign page.
+- Addresses no longer contain `#`. Old links are redirected.
+
+### Fixed
+- Reloading a page no longer loses the session or crashes.
+- Saving a profile, exporting donations and changing a password now work and report errors.
+- Amounts use the campaign's currency instead of always `$`.
+- Renaming a community keeps its donations; deleting a campaign deletes them.
+- Browsers no longer keep outdated app files for up to a year.
+
+### Removed
+- Placeholder testimonials and usage figures.
+
 ## [Unreleased]()
 ### Added
 - Added new variable in the fundraising ViewModel for better logic handling (isLoading).
