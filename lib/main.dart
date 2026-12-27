@@ -1,48 +1,47 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_fundraising_goal_chart/controllers/auth_controller.dart';
 import 'package:flutter_fundraising_goal_chart/core/routes/app_router.dart';
+import 'package:flutter_fundraising_goal_chart/core/theme.dart';
 import 'package:flutter_fundraising_goal_chart/firebase_options.dart';
-import 'package:flutter_fundraising_goal_chart/locator.dart';
-import 'package:flutter_fundraising_goal_chart/view_models/donation_view_models.dart';
-import 'package:flutter_fundraising_goal_chart/view_models/fundraising_page_view_models.dart';
-import 'package:flutter_fundraising_goal_chart/view_models/fundraising_view_models.dart';
-import 'package:flutter_fundraising_goal_chart/view_models/user_view_models.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_fundraising_goal_chart/services/campaign_repository.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:provider/provider.dart';
+
+/// Local testing: `flutter run --dart-define=USE_EMULATORS=true`.
+const _useEmulators = bool.fromEnvironment('USE_EMULATORS');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
+  usePathUrlStrategy();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  if (_useEmulators) {
+    FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
+    await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
+  }
+
+  final campaigns = CampaignRepository(FirebaseFirestore.instance);
+  final auth = AuthController(
+    FirebaseAuth.instance,
+    FirebaseFirestore.instance,
+    campaigns,
   );
-  SetupLocator();
+  await auth.ready;
+
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => UserViewModels()),
-        ChangeNotifierProvider(create: (_) => FundraisingViewModels()),
-        ChangeNotifierProvider(create: (_) => DonationViewModels()),
-        ChangeNotifierProvider(create: (_) => FundraisingPageViewModels()),
+        ChangeNotifierProvider.value(value: auth),
+        Provider.value(value: campaigns),
       ],
-      child: const MyApp(),
+      child: MaterialApp.router(
+        title: 'Charity Progress',
+        theme: buildTheme(),
+        routerConfig: buildRouter(auth),
+        debugShowCheckedModeBanner: false,
+      ),
     ),
   );
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ScreenUtilInit(
-        designSize: Size(3072, 1920),
-        minTextAdapt: true,
-        splitScreenMode: true,
-        builder: (_, widget) {
-          return MaterialApp.router(
-            routerConfig: appRouter,
-            debugShowCheckedModeBanner: false,
-          );
-        });
-  }
 }
